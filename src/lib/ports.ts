@@ -185,33 +185,46 @@ function resolveDataFile(): string {
   );
 }
 
-export function getPorts(): PortRecord[] {
-  if (cachedPorts) return cachedPorts;
-  const filePath = resolveDataFile();
-  const raw = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+/**
+ * Initialize the in-memory dataset from a parsed JSON payload. Cloudflare
+ * Workers loads the same source file through its static-assets binding;
+ * Node/Vercel continue to use the filesystem fallback in getPorts().
+ */
+export function initializePorts(rawData: unknown): void {
+  if (!rawData || typeof rawData !== "object") {
+    throw new Error("Invalid port database: expected a JSON object");
+  }
+  const raw = rawData as {
+    ports?: unknown;
+    metadata?: Partial<PortsMetadata>;
+  };
+  if (!Array.isArray(raw.ports)) {
+    throw new Error("Invalid port database: missing ports array");
+  }
+
   const normalized = (raw.ports as Record<string, unknown>[]).map((p) =>
     normalizePort(p)
   );
-  // Data hygiene: the legacy source file contains a small number of rows
-  // whose wpi_port_id is 0 or non-numeric - real places (Aalborg DK, Jebel
-  // Ali AE) that are missing both the port name and the WPI number. They
-  // are not identifiable: they all alias on GET /api/ports/0, cannot be
-  // deep-linked or distinguished on the map, and carry no soundings.
-  // Serve only records with a positive integer WPI ID. The exact count is
-  // asserted by src/lib/ports.test.ts. (Note: wpi_port_id is not unique in
-  // portsv2 - IDs 400, 9510, 49454 and 49460 each appear twice; the API
-  // returns the first match for a duplicate id.)
+  // Data hygiene: serve only records with a positive integer WPI ID.
   cachedPorts = normalized.filter(
     (p) => Number.isInteger(p.wpi_port_id) && p.wpi_port_id > 0
   );
   cachedMetadata = {
     schema_version: raw.metadata?.schema_version ?? "1.0",
-    // Reflect the count actually served, not the raw file row count.
     record_count: cachedPorts.length,
     last_updated: raw.metadata?.last_updated ?? "",
     source: raw.metadata?.source ?? "",
   };
-  return cachedPorts;
+  cachedCountryCounts = null;
+  cachedCountries = null;
+}
+
+export function getPorts(): PortRecord[] {
+  if (cachedPorts) return cachedPorts;
+  const filePath = resolveDataFile();
+  const raw = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+  initializePorts(raw);
+  return cachedPorts!;
 }
 
 export function getMetadata(): PortsMetadata {

@@ -6,16 +6,12 @@
   "upload_source_maps": true,
   "assets": {
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
+    "not_found_handling": "404-page",
     "run_worker_first": ["/api/*"]
   },
   "observability": {
     "enabled": true,
-    "logs": {
-      "enabled": true
-    },
-    "traces": {
-      "enabled": true
-    }
+    "logs": { "enabled": true },
+    "traces": { "enabled": true }
   }
 }
